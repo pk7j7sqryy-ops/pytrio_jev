@@ -224,7 +224,7 @@ if __name__ == "__main__":
 # jevbench_hard              111   51.35%   0.1796   0.5901
 # typed_decisions           2000   77.40%   0.0357   0.3180
 # toolace                    310   92.58%   0.0360   0.1229
-# average                          83.16%
+# average                          83.16%   0.0564   0.2209
 
 #t=1
 # suite                decisions      acc      ece    brier

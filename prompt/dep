@@ -1,0 +1,10 @@
+目标：
+目前项目仅是在本地运行，要实现在服务器上通过vllm也能本地类似效果，在vllm-dep文件夹里先实现后续推理需要的代码脚本
+背景参考：
+1、后续部署实现的文件夹都添加在这里/Users/sunqiyu/AiLLM/document/all_project/all_project/0-expand-prj/Decision-Model-Jev/agentic-rl-lab/09-pytrio-jev/jev/vllm-dep
+2、目前本地推理运行是通过/Users/sunqiyu/AiLLM/document/all_project/all_project/0-expand-prj/Decision-Model-Jev/agentic-rl-lab/09-pytrio-jev/jev/data.py以及/Users/sunqiyu/AiLLM/document/all_project/all_project/0-expand-prj/Decision-Model-Jev/agentic-rl-lab/09-pytrio-jev/jev/inference.py实现
+步骤约束：
+1、注意：只改vllm-dep这里面的文件，其他地方文件是参考
+2、具体实现步骤，我的想法是：把data和inference文件里的非vllm部分，通过fastapi发布，实现Encoder 编码、受限softmax、项目格式的概率、预测与 believe等非模型本身推理的部分代码。然后vllm实现对各 marker 位置的合法候选 ID 打分，类似inference里的sampling_client.sample采样功能
+4、整体流程就是Jev 推理fastapi服务（处理输入数据）--》vLLM 模型服务--》Jev 推理fastapi服务（处理输出数据）
+5、具体有什么遗留或者优化的地方你告诉我，我决定后实行
