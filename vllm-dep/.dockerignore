@@ -1,0 +1,12 @@
+**/__pycache__
+**/*.py[cod]
+**/.env
+**/.venv
+**/venv
+.git
+**/datasets
+**/model
+**/model-cache
+**/*.safetensors
+**/*.pt
+**/*.tar

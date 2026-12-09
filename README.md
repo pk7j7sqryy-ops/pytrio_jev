@@ -24,9 +24,9 @@
 
 - **以 2160 条数据、2 epoch（312 步）LoRA 微调决策模型；对齐 Intern-Decision 榜单的 5 项评测平均准确率从 76.30%→83.37%（+7.07%），温度校准后 83.16%（-0.21%）。Typed Decision、ToolACE 优于 Jev，Hard 子集差距显著；评测需留意 specialist / 零样本口径区别。**
 
-- **AWQ 量化后参数显存由 9.31 GiB 降至 4.22 GiB，显存占用下降 54.7%。**
+- **AWQ 量化后参数显存由 7.94GiB 降至 4.22 GiB，显存占用下降46.9%。**
 
-- **在 512token 输入、128 并发压力下，AWQ 量化 Qwen3.5-4B-Jev 对比原生自回归 Qwen3.5-4B：RPS 由 7.00 提升至 13.48（+92.57%），P99 Latency 由 28.029s 降至 9.499s（-66.11%），吞吐与延迟收益显著。**
+- **在 1024token 输入、128 并发压力下，AWQ 量化 Qwen3.5-4B-Jev 对比原生自回归 Qwen3.5-4B：RPS 由 3.74提升至 6.78（+81.28%），AVG Latency 由 29.150s 降至 15.883s（-45.51%），吞吐与延迟收益显著。**
 
 注意：
 1、Jev 本身就不是流式逐 token 生成模型，它是一次性返回结构化决策结果，天然没有「TTFT（首 token 时间）」这个概念
@@ -35,14 +35,14 @@
 <a id="summary"></a>
 ## 结果速览
 
-| 维度                               |    Base | SFT（BF16，T=1） | SFT + 温度校准（T=0.979） | AWQ INT4（T=0.979）W4A16 | 结论                              |
-| -------------------------------- | ------: | ------------: | ------------------: | ---------------------: | ------------------------------- |
-| 五项简单平均 Accuracy                  |  76.30% |    **83.37%** |              83.16% |                 83.16% | LoRA 带来 +7.07 pp；校准与量化均不改变平均准确率 |
-| 五项 macro ECE                     |       — |        0.0566 |              0.0564 |                 0.0671 | 校准基本持平；量化后校准误差 +0.0107          |
-| 五项 macro Brier                   |       — |        0.2201 |              0.2209 |                 0.2316 | 同上，量化后 +0.0107                  |
-| vLLM 权重加载显存                      |       — |      9.31 GiB |            9.31 GiB |           **4.22 GiB** | 量化后 −5.09 GiB（−54.7%）           |
-| RPS（512 token 输入，128并发）          |    7.00 |             — |                   — |                  13.69 | RPS+92.57%，吞吐显著                 |
-| P99 Latency （512 token 输入，128并发） | 28.029s |             — |                   — |                 9.499s | P99 Latency -66.11%，延迟收益显著      |
+| 维度                                |       Base | SFT（BF16，T=1） | SFT + 温度校准（T=0.979） | AWQ INT4（T=0.979）W4A16 | 结论                                        |
+| --------------------------------- | ---------: | ------------: | ------------------: | ---------------------: | ----------------------------------------- |
+| 五项简单平均 Accuracy                   |     76.30% |    **83.37%** |              83.16% |                 83.16% | LoRA 带来 +7.07 pp；校准与量化均不改变平均准确率           |
+| 五项 macro ECE                      |          — |        0.0566 |              0.0564 |                 0.0671 | 校准基本持平；量化后校准误差 +0.0107                    |
+| 五项 macro Brier                    |          — |        0.2201 |              0.2209 |                 0.2316 | 同上，量化后 +0.0107                            |
+| vLLM 加载显存（参数/all）                 | 7.94/10.03 |             — |                   — |          **4.22/6.48** | 权重 −3.72 GiB（−46.9%），全量 −3.55 GiB（−35.4%） |
+| RPS（1024 token 输入，128并发）          |       3.74 |             — |                   — |                   6.78 | RPS +81.28%，吞吐提升                          |
+| avg Latency （1024 token 输入，128并发） |    29.150s |             — |                   — |                15.883s | Avg Latency −45.51%，延迟收益显著                |
 
 
 各数字的来源、口径和完整对比见[第 2 节](#experiment-results)、[第 7.3.5 节](#evaluation-results)、[第 8.3 节](#deployment-stress-test)、[第 9.5 节](#quantized-accuracy-evaluation)与[第 9.6 节](#quantized-performance-test)。
@@ -1735,101 +1735,152 @@ macro-average                              83.16%   0.0671   0.2316
 
 量化前（合并的 BF16 模型）：
 
+
+
 ```bash
+量化前（base）
+vllm serve /root/autodl-tmp/jev/models/Qwen--Qwen3.5-4B/snapshots/master \
+  --served-model-name jev-sft \
+  --dtype bfloat16 \
+  --language-model-only \
+  --max-model-len 4096 \
+  --max-num-seqs 100 \
+  --max-num-batched-tokens 8192 \
+  --enable-chunked-prefill \
+  --kv-cache-memory-bytes 2G \
+  --host 0.0.0.0 \
+  --port 8088
+  
 evalscope perf \
-  --url "http://127.0.0.1:8088/v1/completions" \
+  --url http://127.0.0.1:8088/v1/completions \
   --api openai \
+  --api-key EMPTY \
   --model jev-sft \
-  --tokenizer-path "/root/autodl-tmp/jev/merged_model_gpu_v2/" \
   --dataset random \
+  --tokenizer-path /root/autodl-tmp/jev/models/Qwen--Qwen3.5-4B/snapshots/master \
   --tokenize-prompt \
-  --min-prompt-length 512 --max-prompt-length 512 \
-  --max-tokens 1 \
-  --extra-args '{"prompt_logprobs": 3, "add_special_tokens": false}' \
-  --no-stream \
+  --prefix-length 0 \
+  --min-prompt-length 1024 \
+  --max-prompt-length 1024 \
+  --max-tokens 100 \
+  --min-tokens 100 \
   --parallel 1 8 16 32 64 128 \
-  --number 50 100 200 300 400 500
+  --number 10 40 80 160 320 640 \
+  --warmup-num 128 \
+  --no-stream \
+  --outputs-dir ./outputs/jev-sft-1000in-100out
+  
+
 ```
-
+注意：量化前是对base模型做压力测试 输出token为100，为什么不和量化后一样是ouput1， 因为假如用base模型是要输出每个选项的，用jev就不用输出选项，这里是多个选项取得输出平均token100
+![[Pasted image 20261208210806.png]]
+满载显存：
+![[Pasted image 20261208212121.png]]
 结果：
+![[Pasted image 20261208213221.png]]
 
-![[Pasted image 20261201141000.png]]
-![[Pasted image 20261201141012.png]]
+![[Pasted image 20261208213243.png]]
+
+
+
 
 量化后（AWQ）：
 
-```bash
-evalscope perf \
-  --url "http://127.0.0.1:8088/v1/completions" \
-  --api openai \
-  --model jev-sft \
-  --tokenizer-path "/root/autodl-tmp/jev/models/Qwen3.5-4B-awq/" \
-  --dataset random \
-  --tokenize-prompt \
-  --min-prompt-length 512 --max-prompt-length 512 \
-  --max-tokens 1 \
-  --extra-args '{"prompt_logprobs": 3, "add_special_tokens": false}' \
-  --no-stream \
-  --parallel 1 8 16 32 64 128 \
-  --number 50 100 200 300 400 500
-```
 
+```bash
+量化后：
+vllm serve /root/autodl-tmp/jev/models/Qwen3.5-4B-awq \
+  --served-model-name jev-awq \
+  --dtype bfloat16 \
+  --language-model-only \
+  --max-model-len 4096 \
+  --max-num-seqs 100 \
+  --max-num-batched-tokens 8192 \
+  --enable-chunked-prefill \
+  --kv-cache-memory-bytes 2G \
+  --host 0.0.0.0 \
+  --port 8088
+  
+--dtype bfloat16 不代表把 AWQ 的 INT4 权重转成 BF16。它指定的是模型运行时的计算/激活精度
+
+evalscope perf \
+  --url http://127.0.0.1:8088/v1/completions \
+  --api openai \
+  --api-key EMPTY \
+  --model jev-awq \
+  --dataset random \
+  --tokenizer-path /root/autodl-tmp/jev/models/Qwen3.5-4B-awq \
+  --tokenize-prompt \
+  --prefix-length 0 \
+  --min-prompt-length 1024 \
+  --max-prompt-length 1024 \
+  --max-tokens 1 \
+  --min-tokens 1 \
+  --parallel 1 8 16 32 64 128 \
+  --number 10 40 80 160 320 640 \
+  --warmup-num 128 \
+  --no-stream \
+  --extra-args '{"ignore_eos":true,"add_special_tokens":false}' \
+  --outputs-dir ./outputs/jev-awq-1000in-100out
+```
+![[Pasted image 20261208213527.png]]
+满载显存：
+![[Pasted image 20261208214114.png]]
 结果：
 
-![[Pasted image 20261201135408.png]]
-![[Pasted image 20261201135424.png]]
-![[Pasted image 20261201135435.png]]
+![[Pasted image 20261208214334.png]]
+
+![[Pasted image 20261208214358.png]]
 
 <a id="quant-benchmark-comparison"></a>
-#### 9.6.2 三组打分压测对比
+#### 9.6.2 量化前后压测对比
 
-三组均来自 `vllm-dep/stress-test-report/` 下的 `performance_summary.txt`，总请求数均为 1550，成功率均为 100%。Prompt tok/s 取 Overall 列。
+两组均来自 `vllm-dep/stress-test-report/` 下的 `performance_summary.txt`，总请求数均为 1250（并发 1/8/16/32/64/128 各 10/40/80/160/320/640 条），成功率均为 100%，输入均为 1024 token，无前缀缓存命中（Cached Prompt 全 0）。Prompt tok/s 取 Overall 列。
 
-| 并发  | base+LoRA RPS | 合并 BF16 RPS |   AWQ RPS | base+LoRA 平均延迟 | 合并 BF16 平均延迟 | AWQ 平均延迟 | base+LoRA P99 | 合并 BF16 P99 | AWQ P99 |
-| --- | ------------: | ----------: | --------: | -------------: | -----------: | -------: | ------------: | ----------: | ------: |
-| 1   |          7.40 |        6.00 |      6.30 |        0.135 s |      0.166 s |  0.158 s |       0.169 s |     0.529 s | 0.175 s |
-| 8   |         13.14 |       13.54 |     13.46 |        0.591 s |      0.568 s |  0.573 s |       0.694 s |     0.718 s | 0.708 s |
-| 16  |         18.77 |   **13.79** | **13.69** |        0.822 s |      1.114 s |  1.124 s |       1.011 s |     1.403 s | 1.408 s |
-| 32  |     **24.32** |       13.77 |     13.60 |        1.241 s |      2.205 s |  2.232 s |       1.564 s |     2.358 s | 2.378 s |
-| 64  |         24.26 |       13.69 |     13.53 |        2.423 s |      4.317 s |  4.368 s |       2.779 s |     4.695 s | 4.742 s |
-| 128 |         23.89 |       13.63 |     13.48 |        4.644 s |      8.222 s |  8.310 s |       5.423 s |     9.386 s | 9.499 s |
+| 并发 | BF16 RPS | AWQ RPS | BF16 平均延迟 | AWQ 平均延迟 | BF16 P99 | AWQ P99 | BF16 TTFT | AWQ TTFT |
+| --- | -------: | ------: | -----------: | ---------: | -------: | ------: | --------: | -------: |
+| 1   |     0.70 |    7.17 |      1.426 s |    0.139 s |  1.430 s | 0.145 s |   1426 ms |   139 ms |
+| 8   |     3.31 |    6.90 |      2.410 s |    0.985 s |  2.427 s | 0.994 s |   2410 ms |   985 ms |
+| 16  |     4.44 |    7.42 |      3.569 s |    1.966 s |  3.624 s | 1.983 s |   3569 ms |  1966 ms |
+| 32  |     3.81 |    6.84 |      7.363 s |    3.912 s |  9.145 s | 5.191 s |   7363 ms |  3912 ms |
+| 64  |     3.77 |    6.85 |     14.728 s |    7.905 s | 16.758 s | 8.674 s |  14728 ms |  7905 ms |
+| 128 |     3.74 |    6.78 |     29.150 s |   15.883 s | 32.512 s | 17.419 s |  29150 ms | 15883 ms |
 
-| 并发  | base+LoRA Prompt tok/s | 合并 BF16 Prompt tok/s | AWQ Prompt tok/s |
-| --- | ---------------------: | -------------------: | ---------------: |
-| 1   |                  3,790 |                3,073 |            3,227 |
-| 8   |                  6,728 |                6,935 |            6,893 |
-| 16  |                  9,611 |            **7,062** |        **7,008** |
-| 32  |             **12,454** |                7,052 |            6,961 |
-| 64  |                 12,421 |                7,009 |            6,927 |
-| 128 |                 12,231 |                6,976 |            6,904 |
+| 并发 | BF16 New Prompt tok/s | AWQ New Prompt tok/s |
+| --- | --------------------: | ------------------: |
+| 1   |                   718 |               7,345 |
+| 8   |                 3,392 |               7,066 |
+| 16  |                 4,544 |               7,598 |
+| 32  |                 3,897 |               7,006 |
+| 64  |                 3,861 |               7,012 |
+| 128 |                 3,835 |               6,945 |
 
 **汇总统计：**
 
-| 指标              | base+LoRA（BF16） |    合并 BF16 |   AWQ INT4 |  AWQ vs 合并 BF16 |
-| --------------- | --------------: | ---------: | ---------: | --------------: |
-| 压测日期            |      2026-11-29 | 2026-12-01 | 2026-12-01 |               — |
-| 峰值 RPS（并发）      |       24.32（32） |  13.79（16） |  13.69（16） |    −0.10（−0.7%） |
-| 峰值 Prompt tok/s |          12,454 |      7,062 |      7,008 |      −54（−0.8%） |
-| 单条延迟（并发 1）      |         0.135 s |    0.166 s |    0.158 s | −0.008 s（−4.8%） |
-| 单条 P99（并发 1）    |         0.169 s |    0.529 s |    0.175 s |        −0.354 s |
-| 并发 16 P99       |         1.011 s |    1.403 s |    1.408 s | +0.005 s（+0.4%） |
-| 并发 128 P99      |         5.423 s |    9.386 s |    9.499 s | +0.113 s（+1.2%） |
-| 1550 请求总用时      |         74.77 s |   117.91 s |   118.68 s |  +0.77 s（+0.7%） |
-| 吞吐封顶并发          |              32 |         16 |         16 |               — |
+| 指标           | BF16（`jev-sft`） | AWQ INT4（`jev-awq`） | AWQ vs BF16 |
+| ------------ | ---------------: | -------------------: | ----------: |
+| 压测日期         |      2026-12-08 |        2026-12-08 |           — |
+| 输出 token / 请求 |              100 |                   1 |           — |
+| 总生成量         |      125,000 tok |           1,250 tok |           — |
+| 峰值 New Prompt tok/s |            4,544 |               7,598 |    约 +67% |
+| 并发 128 延迟     |          29.15 s |             15.88 s |   约 −46% |
 
 **解读：**
 
-1. **AWQ 与合并 BF16 性能持平。** 峰值 RPS −0.7%、峰值 Prompt tok/s −0.8%、总用时 +0.7%，都在 1% 以内；并发 1 的单条延迟还略降 4.8%。这与 9.2 节的预期一致：weight-only 量化的收益主要在显存和 HBM 访存，本场景是 prefill 算力瓶颈，所以吞吐不变、显存减半。
-2. **合并 BF16 与 AWQ 的曲线几乎重合**：并发 16 封顶约 13.7 req/s，之后只排队（延迟 1.1 s → 2.2 s → 4.3 s → 8.3 s，接近按并发线性翻倍）。
-3. **合并模型（BF16 / AWQ）比动态 LoRA 慢约 43%**（13.7 vs 24.3 req/s）。三组压测的服务端配置并不完全相同：动态 LoRA 一轮用 `--max-model-len 4096`、KV cache 自动分配；合并与 AWQ 两轮固定 `--kv-cache-memory-bytes 10G`、未指定 `--max-model-len`（按 262,144 处理），AWQ 另加 `--language-model-only`。差异更可能来自配置而非「合并」本身，根因待排查（见 9.6.3）。
+1. **AWQ 的 prefill 吞吐明显更高。** New Prompt tok/s 在高并发档稳定在约 7000–7600，BF16 稳定在约 3800–4500，AWQ 约高 67%。输入都是 1024 token、无缓存命中，这是两组唯一口径完全一致、可直接比对的维度。
+2. **端到端延迟 AWQ 更低**，但这不是纯量化收益：AWQ 每请求只生成 1 token，BF16 生成 100 token。两端点延迟差（−46%~−90%）主要来自输出长度差异，不能直接归因于量化。
+3. **Generate 吞吐（Gen/s / Completion tok/s）不可比。** BF16 的 Gen/s 是 70–444（100 token/请求），AWQ 是 6.8–7.4（1 token/请求），差约两个数量级，本质是负载规模不一致，非量化能力差异。
+
+> ⚠️ 本次两组 `--max-tokens` 未对齐（100 vs 1），只能可靠说明「AWQ prefill 更快」，不足以说明「量化后整体生成吞吐更高/更低」。公平结论需将两边输出长度统一（如均为 1024 输入 / 100 输出）后复测。
 
 <a id="quant-perf-caveats"></a>
 #### 9.6.3 口径说明
 
-1. **量化前后公平对比的是「合并 BF16 vs AWQ」两组**：同日、同压测参数、同 KV cache 设置。base+LoRA 一轮日期和配置不同，只作参考。
-2. **待排查：合并后吞吐下降。** 候选原因：`--max-model-len` 从 4096 变为 262,144 导致调度 / 显存预估变化；KV cache 手动固定 10G 低于自动 profiling 的 12.32 GiB；`--language-model-only`。建议下一步固定 `--max-model-len 4096` 与 KV cache 后重跑合并 BF16 与 AWQ 两组。
-3. 其余限制同[第 8.3.6 节](#stress-limitations)：随机 token 输入、只测 vLLM 单层、无 `prompt_logprobs` 对照、闭环压测、evalscope 版本未记录。
-4. 量化模型的普通自回归生成（`max_tokens=256`）未测。
+1. **两组同日（2026-12-08）压测，输入长度一致（1024 token）、并发档位一致、成功率均 100%。**
+2. **关键未对齐项：输出长度不同。** BF16（`jev-sft`）每请求 100 token，AWQ（`jev-awq`）每请求 1 token。因此 Gen/s、Avg Output Rate、总时长、端到端延迟均不可直接比较，只有 New Prompt tok/s（prefill 吞吐）是可可靠比对的维度。
+3. **能得出的结论仅限**：AWQ 的 prefill 吞吐比 BF16 高约 67%（稳定约 7.0k–7.6k vs 3.8k–4.5k tok/s）。是否「量化后整体生成吞吐更高/更低」需将两边输出统一（如 1024 输入 / 100 输出）后复测。
+4. 其余限制同[第 8.3.6 节](#stress-limitations)：随机 token 输入、只测 vLLM 单层、无 `prompt_logprobs` 对照、闭环压测、evalscope 版本未记录。
+5. 量化模型的普通自回归生成（`max_tokens=256`）未测。
 
 <a id="design-decisions"></a>
 ## 附录 A：关键设计决策

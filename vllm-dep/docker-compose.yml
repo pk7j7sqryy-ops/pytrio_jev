@@ -1,0 +1,30 @@
+services:
+  jev-api:
+    build:
+      # Build context is the project root (09-pytrio-jev), so the Dockerfile
+      # can copy the shared jev/data.py and its fixed chat template.
+      context: ../..
+      dockerfile: jev/vllm-dep/Dockerfile
+    image: jev-inference-api:local
+    container_name: jev-inference-api
+    restart: unless-stopped
+    ports:
+      - "${JEV_API_PORT:-8099}:8099"
+    environment:
+      JEV_BASE_MODEL: ${JEV_BASE_MODEL:-Qwen/Qwen3.5-4B}
+      JEV_TOKENIZER: ${JEV_TOKENIZER:-/models/tokenizer}
+      JEV_VLLM_BASE_URL: ${JEV_VLLM_BASE_URL:-http://host.docker.internal:8088/v1}
+      JEV_VLLM_MODEL: ${JEV_VLLM_MODEL:-jev-sft}
+      JEV_VLLM_API_KEY: ${JEV_VLLM_API_KEY:-}
+      JEV_TEMPERATURE: ${JEV_TEMPERATURE:-1.0}
+      HF_HOME: /home/appuser/.cache/huggingface
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # The default is the tokenizer directory under 09-pytrio-jev/.
+      - type: bind
+        source: ${JEV_TOKENIZER_DIR:-../../tokenizer}
+        target: /models/tokenizer
+        read_only: true
+        bind:
+          create_host_path: false

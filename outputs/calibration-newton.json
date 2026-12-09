@@ -1,0 +1,8 @@
+{
+  "temperature": 0.9790862531543115,
+  "weights": "trio://run_t57nr0f94e6e/sampler_weights/pytrio-jev-qwen35-4b-step-252",
+  "instances": 600,
+  "nll_t1": 0.4841990837953474,
+  "nll_fitted": 0.4841019031869983,
+  "method": "newton"
+}

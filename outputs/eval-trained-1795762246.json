@@ -1,0 +1,46 @@
+{
+  "weights": "trio://run_t57nr0f94e6e/sampler_weights/pytrio-jev-qwen35-4b-step-252",
+  "temperature": 1.0,
+  "results": [
+    {
+      "suite": "jevbench_easy",
+      "records": 48,
+      "decisions": 48,
+      "accuracy": 1.0,
+      "ece": 0.0021372643901432786,
+      "brier": 0.0001631485536582555
+    },
+    {
+      "suite": "jevbench_original",
+      "records": 72,
+      "decisions": 72,
+      "accuracy": 0.9444444444444444,
+      "ece": 0.033435354934424774,
+      "brier": 0.0738604504696771
+    },
+    {
+      "suite": "jevbench_hard",
+      "records": 111,
+      "decisions": 111,
+      "accuracy": 0.5225225225225225,
+      "ece": 0.17409960203874306,
+      "brier": 0.5856225375989768
+    },
+    {
+      "suite": "typed_decisions",
+      "records": 400,
+      "decisions": 2000,
+      "accuracy": 0.7755,
+      "ece": 0.034775572315572344,
+      "brier": 0.3173746709203916
+    },
+    {
+      "suite": "toolace",
+      "records": 310,
+      "decisions": 310,
+      "accuracy": 0.9258064516129032,
+      "ece": 0.03857828711726235,
+      "brier": 0.12330535283257457
+    }
+  ]
+}

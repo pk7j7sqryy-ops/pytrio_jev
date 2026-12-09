@@ -259,3 +259,7 @@ __marimo__/
 swanlog/
 *.swanlab
 /09-pytrio-jev/jev/
+
+# 模型权重 / checkpoint（大文件，不入库）
+model/ckpt_7zu19ebh52ee.tar
+model/ckpt_7zu19ebh52ee/
